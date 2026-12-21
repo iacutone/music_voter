@@ -40,7 +40,7 @@ jobs:
         with:
           ref: ${{ env.SHA }}
 
-      - uses: superfly/flyctl-actions/setup-flyctl@1.5
+      - uses: superfly/flyctl-actions/setup-flyctl@1.6
 
       - name: Build on the runner and push to Fly's registry
         id: push
@@ -63,7 +63,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: superfly/flyctl-actions/setup-flyctl@1.5
+      - uses: superfly/flyctl-actions/setup-flyctl@1.6
 
       - name: Deploy
         run: flyctl deploy --image "${{ needs.build.outputs.image }}"
