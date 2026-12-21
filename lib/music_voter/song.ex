@@ -1,4 +1,6 @@
 defmodule MusicVoter.Song do
+  @type t :: %__MODULE__{}
+
   defstruct [:id, :score, :title, :url, :vid, :comments, :votes]
 
   def new(vid, title) do

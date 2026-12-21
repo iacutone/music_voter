@@ -5,6 +5,14 @@ kill_timeout = 5
 processes = []
 
 [env]
+  PHX_HOST = "music-voter.fly.dev"
+  DATA_DIR = "/data"
+
+# Persistent disk for the song list (DETS). Create it once with:
+#   fly volumes create music_voter_data --region dfw --size 1
+[mounts]
+  source = "music_voter_data"
+  destination = "/data"
 
 [experimental]
   allowed_public_ports = []

@@ -27,11 +27,17 @@ if config_env() == :prod do
   # to check this value into version control, so we use an environment
   # variable instead.
   secret_key_base =
-    System.get_env("SECRET_KEY_BASE")
+    System.get_env("SECRET_KEY_BASE") ||
       raise """
       environment variable SECRET_KEY_BASE is missing.
       You can generate one by calling: mix phx.gen.secret
       """
+
+  # Save the song list on the Fly volume mounted at DATA_DIR (see fly.toml).
+  # Without DATA_DIR songs are kept in memory and lost on restart.
+  if data_dir = System.get_env("DATA_DIR") do
+    config :music_voter, :song_store_path, Path.join(data_dir, "songs.dets")
+  end
 
   host = System.get_env("PHX_HOST") || "example.com"
   port = String.to_integer(System.get_env("PORT") || "4000")

@@ -50,7 +50,6 @@ config :music_voter, MusicVoterWeb.Endpoint,
       ~r"lib/music_voter_web/{live,views}/.*(ex)$",
       ~r"lib/music_voter_web/templates/.*(eex)$",
       ~r"lib/music_voter_web/live/.*(ex)$"
-
     ]
   ]
 
@@ -63,3 +62,6 @@ config :phoenix, :stacktrace_depth, 20
 
 # Initialize plugs at runtime for faster development compilation
 config :phoenix, :plug_init_mode, :runtime
+
+# Keep the song list between server restarts in development.
+config :music_voter, :song_store_path, Path.expand("../tmp/songs.dets", __DIR__)
