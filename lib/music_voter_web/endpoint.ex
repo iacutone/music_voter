@@ -42,7 +42,9 @@ defmodule MusicVoterWeb.Endpoint do
   plug Plug.Session,
     store: :cookie,
     key: "_music_voter_key",
-    signing_salt: "f9tCX/he"
+    signing_salt: "f9tCX/he",
+    # Stay signed in across browser restarts.
+    max_age: 60 * 60 * 24 * 30
 
   plug MusicVoterWeb.Router
 end

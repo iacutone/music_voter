@@ -1,73 +1,180 @@
-Welcome <%= @user.name %>
+<div id="room" class="room">
+  <p
+    :if={Phoenix.Flash.get(@flash, :info)}
+    class="alert alert-info"
+    role="status"
+    phx-click="lv:clear-flash"
+    phx-value-key="info"
+  >
+    {Phoenix.Flash.get(@flash, :info)}
+  </p>
 
-<div id="container">
-  <form action="#" phx-submit="search">
-    <%= text_input :search, :query, placeholder: "Search for a song" %>
-    <%= submit "Search", phx_disable_with: "Searching..." %>
-  </form>
+  <div class="room-layout">
+    <aside class="player-panel" aria-label="Now playing">
+      <section class="now-playing" aria-live="polite">
+        <%= if @now_playing do %>
+          <p class="eyebrow">Now playing</p>
+          <h2 class="now-playing-title">{@now_playing.title}</h2>
+          <p class="muted">
+            Added by {@now_playing.added_by} · <.score song={@now_playing} />
+          </p>
+        <% else %>
+          <p class="eyebrow">Nothing playing</p>
+          <p class="muted">
+            <%= if @upcoming == [] do %>
+              Search for a song to start the queue.
+            <% else %>
+              Press Play: the room hears the top-voted song.
+            <% end %>
+          </p>
+        <% end %>
+      </section>
 
-  <ul>
-    <%= for item <- @search do %>
-      <li>
-        <form action="#" name="video" phx-submit="add">
-	  <%= hidden_input :song, :vid, value: item["id"]["videoId"] %>
-	  <%= hidden_input :song, :title, value: HtmlEntities.decode(item["snippet"]["title"]) %>
-	  <%= submit "Add Song", phx_disable_with: "Adding" %>
-          <%= link(HtmlEntities.decode(item["snippet"]["title"]), to: "https://www.youtube.com/watch?v=#{item["id"]["videoId"]}", target: "_blank") %>
-	</form>
-      </li>
-    <% end %>
-  </ul>
+      <div
+        id="player"
+        phx-hook="YouTubePlayer"
+        data-vid={@now_playing && @now_playing.vid}
+        data-song-id={@now_playing && @now_playing.id}
+        class={["player", is_nil(@now_playing) && "player-empty"]}
+      >
+        <div id="player-frame" phx-update="ignore"></div>
+      </div>
 
-  <ol class="song-list">
-    <%= for song <- @songs do %>
-      <li class={if song.vid == @song_playing_vid, do: "active song", else: "song"}>
-        <%= if !Enum.member?(song.votes, @user.id) do %>
-	  <button phx-click="inc" phx-value-song={song.id}>+</button>
-	<% end %>
-        <%= link(song.title, to: song.url, target: "_blank") %>
-        <small>Score: <%= song.score %></small>
-        <form action="#" name="video" phx-submit="comment">
-	  <%= hidden_input :song, :id, value: song.id %>
-	  <%= text_input :song, :comment, placeholder: "Comment" %>
-	  <%= submit "Add", phx_disable_with: "Adding" %>
-	</form>
-	<%= for comment <- song.comments do %>
-	  <p><%= comment.user %> says: <%= comment.text %><br></p>
-	<% end %>
-      </li>
-    <% end %>
-  </ol>
+      <.controls
+        now_playing={@now_playing}
+        can_play={@upcoming != []}
+        has_previous={@played != []}
+      />
 
-  <div>
-    <h2>Present Users</h2>
-    <ul>
-      <%= for user <- @users do %>
-        <li><%= user.name %></li>
-      <% end %>
-    </ul>
+      <section class="listeners">
+        <h3>{listening_label(@users)}</h3>
+        <ul class="listener-list">
+          <li :for={name <- @users}>{name}</li>
+        </ul>
+      </section>
+    </aside>
+
+    <main class="queue-panel">
+      <form id="search-form" class="search-form" phx-submit="search" role="search">
+        <label for="search_query" class="visually-hidden">Search YouTube</label>
+        <input
+          type="search"
+          id="search_query"
+          name="search[query]"
+          placeholder="Search YouTube for a song"
+          autocomplete="off"
+        />
+        <button type="submit" phx-disable-with="Searching…">Search</button>
+      </form>
+
+      <section :if={@search_error} class="search-results">
+        <p class="alert alert-danger" role="alert">{@search_error}</p>
+      </section>
+
+      <section :if={@search} class="search-results" aria-label="Search results">
+        <div class="section-header">
+          <h3>Results</h3>
+          <button type="button" class="button-clear" phx-click="clear_search">Close</button>
+        </div>
+        <p :if={@search == []} class="muted">No videos found. Try different words.</p>
+        <ul class="result-list">
+          <li :for={item <- @search} class="result">
+            <.thumb src={item.thumbnail} />
+            <div class="song-body">
+              <a href={"https://www.youtube.com/watch?v=#{item.vid}"} target="_blank" rel="noopener">
+                {item.title}
+              </a>
+              <span :if={item.channel} class="muted">{item.channel}</span>
+            </div>
+            <%= if MapSet.member?(@queued_vids, item.vid) do %>
+              <button type="button" class="button-outline" disabled>In queue ✓</button>
+            <% else %>
+              <button
+                type="button"
+                phx-click="add"
+                phx-value-vid={item.vid}
+                phx-disable-with="Adding…"
+              >
+                Add
+              </button>
+            <% end %>
+          </li>
+        </ul>
+      </section>
+
+      <section class="queue" aria-label="Up next">
+        <h2>Up next</h2>
+        <p :if={@upcoming == []} class="muted empty">
+          The queue is empty. Search above to add a song.
+        </p>
+        <ol class="song-list">
+          <li :for={song <- @upcoming} id={"song-#{song.id}"} class="song">
+            <.vote_button song={song} user={@user} />
+            <.thumb src={song.thumbnail} />
+            <div class="song-body">
+              <a href={song.url} target="_blank" rel="noopener">{song.title}</a>
+              <span class="muted">
+                Added by {song.added_by} · <.score song={song} />
+              </span>
+              <button
+                type="button"
+                class="button-clear comments-toggle"
+                phx-click="toggle_comments"
+                phx-value-id={song.id}
+                aria-expanded={to_string(MapSet.member?(@open_comments, song.id))}
+                aria-controls={"comments-#{song.id}"}
+              >
+                💬 {comment_label(song.comments)}
+              </button>
+              <div
+                :if={MapSet.member?(@open_comments, song.id)}
+                id={"comments-#{song.id}"}
+                class="comments"
+              >
+                <p :for={comment <- song.comments} class="comment">
+                  <strong>{comment.user}</strong> {comment.text}
+                </p>
+                <form id={"comment-form-#{song.id}"} class="comment-form" phx-submit="comment">
+                  <input type="hidden" name="song_id" value={song.id} />
+                  <label for={"comment-text-#{song.id}"} class="visually-hidden">
+                    Comment on {song.title}
+                  </label>
+                  <input
+                    type="text"
+                    id={"comment-text-#{song.id}"}
+                    name="text"
+                    placeholder="Add a comment"
+                    maxlength="280"
+                    autocomplete="off"
+                  />
+                  <button type="submit" class="button-outline">Post</button>
+                </form>
+              </div>
+            </div>
+          </li>
+        </ol>
+      </section>
+
+      <details :if={@played != []} class="history">
+        <summary>Played ({length(@played)})</summary>
+        <ol class="song-list">
+          <li :for={song <- @played} class="song played">
+            <.thumb src={song.thumbnail} />
+            <div class="song-body">
+              <a href={song.url} target="_blank" rel="noopener">{song.title}</a>
+              <span class="muted">Added by {song.added_by}</span>
+            </div>
+            <button
+              type="button"
+              class="button-outline"
+              phx-click="requeue"
+              phx-value-id={song.id}
+            >
+              Queue again
+            </button>
+          </li>
+        </ol>
+      </details>
+    </main>
   </div>
-
-  <%= if @song_playing_vid do %>
-     <iframe id="ytplayer" 
-             type="text/html" 
-             width="640" 
-             height="360"
-             src={"https://www.youtube.com/embed/#{@song_playing_vid}?autoplay=1"}
-             frameborder="0">
-     </iframe>
-  <% end %>
-
-  <%= render_controls(@songs, @song_playing_vid) %>
 </div>
-
-<style>
-  .song {
-    padding: 5px;
-  }
-
-  .active {
-    background: #CFDEE6;
-  }
-</style>
-

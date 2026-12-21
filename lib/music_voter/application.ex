@@ -11,8 +11,7 @@ defmodule MusicVoter.Application do
       {Phoenix.PubSub, name: MusicVoter.PubSub},
       MusicVoterWeb.Presence,
       MusicVoterWeb.Endpoint,
-      %{id: MusicVoter.SongList, start: {MusicVoter.SongList, :start_link, []}},
-      %{id: MusicVoter.SongTracker, start: {MusicVoter.SongTracker, :start_link, []}}
+      MusicVoter.SongList
     ]
 
     # See https://hexdocs.pm/elixir/Supervisor.html

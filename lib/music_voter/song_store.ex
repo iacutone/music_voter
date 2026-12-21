@@ -1,6 +1,7 @@
 defmodule MusicVoter.SongStore do
   @moduledoc """
-  Saves the song list to a DETS file so it survives restarts and deploys.
+  Saves the room's queue (songs, votes, comments, what is playing and
+  what has played) to a DETS file so it survives restarts and deploys.
 
   On Fly the file must live on a mounted volume (see `DATA_DIR` in
   `fly.toml`); anything written elsewhere is wiped on every deploy.
@@ -9,6 +10,8 @@ defmodule MusicVoter.SongStore do
   `:disabled` and the app keeps working in memory only.
   """
   require Logger
+
+  alias MusicVoter.{Queue, Song}
 
   @type t :: {:dets, term()} | :disabled
 
@@ -30,25 +33,23 @@ defmodule MusicVoter.SongStore do
     end
   end
 
-  @doc "Returns the saved songs, or [] if there are none."
-  @spec load(t()) :: [MusicVoter.Song.t()]
-  def load(:disabled), do: []
+  @doc "Returns the saved queue, or an empty one if nothing was saved."
+  @spec load(t()) :: Queue.t()
+  def load(:disabled), do: Queue.new()
 
   def load({:dets, table}) do
-    case :dets.lookup(table, :songs) do
-      # Stored as plain maps so adding or removing Song fields later doesn't
-      # break loading songs saved by an older version.
-      [{:songs, songs}] -> Enum.map(songs, &struct(MusicVoter.Song, &1))
-      [] -> []
+    case :dets.lookup(table, :queue) do
+      [{:queue, saved}] -> from_saved(saved)
+      [] -> Queue.new()
     end
   end
 
-  @doc "Saves the songs and flushes them to disk."
-  @spec save(t(), [MusicVoter.Song.t()]) :: :ok
-  def save(:disabled, _songs), do: :ok
+  @doc "Saves the queue and flushes it to disk."
+  @spec save(t(), Queue.t()) :: :ok
+  def save(:disabled, _queue), do: :ok
 
-  def save({:dets, table}, songs) do
-    with :ok <- :dets.insert(table, {:songs, Enum.map(songs, &Map.from_struct/1)}),
+  def save({:dets, table}, %Queue{} = queue) do
+    with :ok <- :dets.insert(table, {:queue, to_saved(queue)}),
          :ok <- :dets.sync(table) do
       :ok
     else
@@ -61,4 +62,17 @@ defmodule MusicVoter.SongStore do
   @spec close(t()) :: :ok
   def close(:disabled), do: :ok
   def close({:dets, table}), do: :dets.close(table)
+
+  # Stored as plain maps, not structs, so adding or removing fields on Queue
+  # or Song later doesn't break loading a file saved by an older version.
+  defp to_saved(%Queue{} = queue) do
+    queue
+    |> Map.from_struct()
+    |> Map.update!(:songs, fn songs -> Enum.map(songs, &Map.from_struct/1) end)
+  end
+
+  defp from_saved(saved) do
+    songs = saved |> Map.get(:songs, []) |> Enum.map(&struct(Song, &1))
+    struct(Queue, Map.put(saved, :songs, songs))
+  end
 end

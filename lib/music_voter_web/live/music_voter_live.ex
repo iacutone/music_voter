@@ -1,109 +1,199 @@
 defmodule MusicVoterWeb.MusicVoterLive do
   use MusicVoterWeb, :live_view
 
-  alias MusicVoterWeb.MusicVoterView
-  alias MusicVoterWeb.Presence
+  alias MusicVoter.{Comment, Queue, SongList, YouTube}
+  alias MusicVoterWeb.{MusicVoterView, Presence}
 
-  def render(assigns) do
-    MusicVoterView.render("index.html", assigns)
+  @presence_topic "room:"
+
+  def render(assigns), do: MusicVoterView.render("index.html", assigns)
+
+  def mount(_params, session, socket) do
+    user = Map.fetch!(session, "user")
+
+    if connected?(socket) do
+      SongList.subscribe()
+      MusicVoterWeb.Endpoint.subscribe(@presence_topic)
+      # Keyed by user id, so several tabs from one person count once.
+      Presence.track(self(), @presence_topic, to_string(user.id), %{name: user.name})
+    end
+
+    {:ok,
+     socket
+     |> assign(
+       user: user,
+       users: listeners(),
+       search: nil,
+       search_error: nil,
+       open_comments: MapSet.new()
+     )
+     |> assign_queue(SongList.queue())}
   end
 
-    def mount(_params, session, socket) do
-    MusicVoterWeb.Endpoint.subscribe("room:")
-    MusicVoter.SongList.subscribe()
-    songs = MusicVoter.SongList.songs(MusicVoter.SongList)
-    Presence.track(self(), 
-      "room:", 
-      "1", 
-      %{
-        name: Map.get(session, "user").name,
-        online_at: inspect(System.system_time(:second))
-      }
-    )
+  ## Search
 
-    {:ok, assign(socket, 
-      songs: songs, 
-      search: [], 
-      user: Map.get(session, "user"), 
-      auth_token: Map.get(session, "auth_token"), 
-      users: [], 
-      song_playing_vid: nil)
-    }
+  def handle_event("search", %{"search" => %{"query" => query}}, socket) do
+    case String.trim(query) do
+      "" ->
+        {:noreply, clear_search(socket)}
+
+      query ->
+        case YouTube.search(query) do
+          {:ok, results} ->
+            {:noreply, assign(socket, search: results, search_error: nil)}
+
+          {:error, :quota} ->
+            {:noreply,
+             assign(socket,
+               search: nil,
+               search_error:
+                 "Search is unavailable: today's YouTube search quota has been used up. Try again tomorrow."
+             )}
+
+          {:error, _} ->
+            {:noreply,
+             assign(socket,
+               search: nil,
+               search_error: "Search is unavailable right now. Try again in a moment."
+             )}
+        end
+    end
   end
+
+  def handle_event("clear_search", _, socket) do
+    {:noreply, socket |> clear_search() |> push_event("reset-form", %{id: "search-form"})}
+  end
+
+  def handle_event("add", %{"vid" => vid}, socket) do
+    case Enum.find(socket.assigns.search || [], &(&1.vid == vid)) do
+      nil ->
+        {:noreply, socket}
+
+      result ->
+        message =
+          case SongList.add_song(result, socket.assigns.user) do
+            :added -> "Added “#{result.title}”."
+            :voted -> "“#{result.title}” was already in the queue, so we counted your vote."
+            :already_queued -> "“#{result.title}” is already in the queue."
+          end
+
+        {:noreply,
+         socket
+         |> clear_search()
+         |> put_flash(:info, message)
+         |> push_event("reset-form", %{id: "search-form"})}
+    end
+  end
+
+  ## Songs
+
+  def handle_event("vote", %{"id" => id}, socket) do
+    with_song_id(socket, id, &SongList.toggle_vote(&1, socket.assigns.user))
+  end
+
+  def handle_event("requeue", %{"id" => id}, socket) do
+    with_song_id(socket, id, &SongList.requeue/1)
+  end
+
+  def handle_event("toggle_comments", %{"id" => id}, socket) do
+    case parse_id(id) do
+      nil ->
+        {:noreply, socket}
+
+      id ->
+        open = socket.assigns.open_comments
+
+        open =
+          if MapSet.member?(open, id), do: MapSet.delete(open, id), else: MapSet.put(open, id)
+
+        {:noreply, assign(socket, open_comments: open)}
+    end
+  end
+
+  def handle_event("comment", %{"song_id" => id, "text" => text}, socket) do
+    case {parse_id(id), String.trim(text)} do
+      {nil, _} ->
+        {:noreply, socket}
+
+      {_, ""} ->
+        {:noreply, socket}
+
+      {id, text} ->
+        SongList.add_comment(id, Comment.new(socket.assigns.user.name, text))
+        {:noreply, push_event(socket, "reset-form", %{id: "comment-form-#{id}"})}
+    end
+  end
+
+  ## Playback (shared by everyone in the room)
 
   def handle_event("play", _, socket) do
-    vid = MusicVoter.SongTracker.play(MusicVoter.SongTracker, socket)
-    {:noreply, assign(socket, song_playing_vid: vid)}
+    SongList.play()
+    {:noreply, socket}
   end
 
   def handle_event("stop", _, socket) do
-    {:noreply, assign(socket, song_playing_vid: nil)}
-  end
-
-  def handle_event("next", _, socket) do
-    vid = socket.assigns.song_playing_vid
-    vid = MusicVoter.SongTracker.next(MusicVoter.SongTracker, socket, vid)
-    {:noreply, assign(socket, song_playing_vid: vid)}
+    SongList.stop()
+    {:noreply, socket}
   end
 
   def handle_event("previous", _, socket) do
-    vid = socket.assigns.song_playing_vid
-    vid = MusicVoter.SongTracker.previous(MusicVoter.SongTracker, socket, vid)
-    {:noreply, assign(socket, song_playing_vid: vid)}
-  end
-
-  def handle_event("inc", %{"song" => id}, socket) do
-    {int, _string} = Integer.parse(id)
-    MusicVoter.SongList.increment_score(MusicVoter.SongList, int, socket)
-
-    songs = MusicVoter.SongList.songs(MusicVoter.SongList)
-    {:noreply, assign(socket, songs: songs)}
-  end
-
-  def handle_event("add", %{"song" => %{"vid" => vid, "title" => title}}, socket) do
-    song = MusicVoter.Song.new(vid, title)
-    MusicVoter.SongList.add_song(MusicVoter.SongList, song, socket)
-
-    {:noreply, assign(socket, search: [])}
-  end
-
-  def handle_event("search", %{"search" => %{"query" => ""}}, socket) do
+    SongList.previous()
     {:noreply, socket}
   end
 
-  def handle_event("search", %{"search" => %{"query" => query}}, socket) do
-    {:noreply, assign(socket, search: MusicVoter.YouTube.search(query))}
+  # "next" comes from the button, "song_ended" from the player when a video
+  # finishes or can't be played. Both carry the song the client was on, so
+  # the room only advances once even when every listener reports the end.
+  def handle_event(event, %{"id" => id}, socket) when event in ["next", "song_ended"] do
+    with_song_id(socket, id, &SongList.next/1)
   end
 
-  def handle_event("comment", %{"song" => %{"id" => _id, "comment" => ""}}, socket) do
-    {:noreply, socket}
-  end
+  ## Broadcasts
 
-  def handle_event("comment", %{"song" => %{"id" => id, "comment" => comment}}, socket) do
-    comment = MusicVoter.Comment.new(socket.assigns.user.name, comment)
-    {int, _string} = Integer.parse(id)
-    MusicVoter.SongList.add_comment(MusicVoter.SongList, int, comment, socket)
-    songs = MusicVoter.SongList.songs(MusicVoter.SongList)
-
-    {:noreply, assign(socket, songs: songs)}
+  def handle_info({SongList, %Queue{} = queue}, socket) do
+    {:noreply, assign_queue(socket, queue)}
   end
 
   def handle_info(%{event: "presence_diff"}, socket) do
-    users =   
-      Presence.list("room:")
-      |> Enum.map(fn {_id, x} -> 
-        x[:metas] end) 
-        |> List.flatten
-
-    {:noreply, assign(socket, users: users)}
+    {:noreply, assign(socket, users: listeners())}
   end
 
-  def handle_info({MusicVoter.SongList}, socket) do
-    {:noreply, fetch_videos(socket)}
+  ## Helpers
+
+  defp assign_queue(socket, queue) do
+    now_playing = Queue.now_playing(queue)
+    upcoming = Queue.upcoming(queue)
+
+    assign(socket,
+      now_playing: now_playing,
+      upcoming: upcoming,
+      played: Queue.played(queue),
+      queued_vids: MapSet.new(Enum.map(List.wrap(now_playing) ++ upcoming, & &1.vid))
+    )
   end
 
-  defp fetch_videos(socket) do
-    songs = MusicVoter.SongList.songs(MusicVoter.SongList)
-    assign(socket, songs: songs)
+  defp clear_search(socket), do: assign(socket, search: nil, search_error: nil)
+
+  defp with_song_id(socket, id, fun) do
+    if id = parse_id(id), do: fun.(id)
+    {:noreply, socket}
+  end
+
+  defp parse_id(id) when is_integer(id), do: id
+
+  defp parse_id(id) when is_binary(id) do
+    case Integer.parse(id) do
+      {int, ""} -> int
+      _ -> nil
+    end
+  end
+
+  defp parse_id(_), do: nil
+
+  defp listeners do
+    @presence_topic
+    |> Presence.list()
+    |> Enum.map(fn {_id, %{metas: [meta | _]}} -> meta.name end)
+    |> Enum.sort_by(&String.downcase/1)
   end
 end

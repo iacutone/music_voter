@@ -1,3 +1,12 @@
-<h1>Music Voter</h1>
+<header class="site-header">
+  <h1>Music Voter</h1>
+  <div class="account">
+    <span>Signed in as <strong><%= @user.name %></strong></span>
+    <%= link "Change name", to: Routes.session_path(@conn, :new) %>
+    <%= form_tag Routes.session_path(@conn, :delete), method: :delete, class: "inline-form" do %>
+      <button type="submit" class="button-clear">Sign out</button>
+    <% end %>
+  </div>
+</header>
 
 <%= live_render(@conn, MusicVoterWeb.MusicVoterLive, session: %{"user" => @user, "auth_token" => @auth_token}) %>

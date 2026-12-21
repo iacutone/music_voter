@@ -1,6 +1,140 @@
 /* This file is for your main application css. */
 @import "./phoenix.css";
 
-footer button {
-  margin-right: 10px;
+:root {
+  --accent: #0069d9;
+  --muted: #606c76;
+  --border: #e1e1e1;
+  --surface: #f6f8fa;
+  --active: #cfdee6;
 }
+
+.muted { color: var(--muted); font-size: 1.4rem; }
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.container { max-width: 112rem; }
+
+/* Header */
+.site-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  margin: 2rem 0;
+}
+.site-header h1 { margin: 0; }
+.account { display: flex; align-items: center; gap: 1.5rem; font-size: 1.4rem; }
+.inline-form { display: inline; margin: 0; }
+.account .button-clear { margin: 0; padding: 0; height: auto; line-height: inherit; }
+
+/* Sign in */
+.signin { max-width: 40rem; margin: 8rem auto; }
+.signin input[type="submit"] { width: 100%; }
+
+/* Layout: sticky player beside the queue on wide screens */
+.room-layout { display: grid; gap: 3rem; grid-template-columns: 1fr; }
+@media (min-width: 80rem) {
+  .room-layout { grid-template-columns: 40rem 1fr; align-items: start; }
+  .player-panel { position: sticky; top: 1.5rem; }
+}
+
+.eyebrow {
+  margin: 0;
+  font-size: 1.2rem;
+  font-weight: 700;
+  letter-spacing: .1rem;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.now-playing-title { font-size: 2.2rem; margin: .5rem 0; }
+
+/* Responsive 16:9 player */
+.player { position: relative; width: 100%; aspect-ratio: 16 / 9; background: #000; border-radius: .6rem; overflow: hidden; }
+.player.player-empty { display: none; }
+.player #player-frame, .player iframe { position: absolute; inset: 0; width: 100%; height: 100%; }
+
+.controls { display: flex; flex-wrap: wrap; gap: 1rem; margin: 1.5rem 0; }
+.controls button { margin: 0; padding: 0 1.5rem; }
+
+/* On phones, keep the controls within reach at the bottom of the screen */
+@media (max-width: 79.99rem) {
+  .controls {
+    position: sticky;
+    bottom: 0;
+    z-index: 10;
+    background: #fff;
+    padding: 1rem 0;
+    border-top: .1rem solid var(--border);
+  }
+}
+
+.listeners h3 { font-size: 1.6rem; margin-bottom: .5rem; }
+.listener-list { list-style: none; display: flex; flex-wrap: wrap; gap: .5rem; margin: 0; }
+.listener-list li { margin: 0; padding: .2rem 1rem; border-radius: 1rem; background: var(--surface); font-size: 1.3rem; }
+
+/* Search */
+.search-form { display: flex; gap: 1rem; }
+.search-form input { flex: 1; }
+.search-results { margin-bottom: 3rem; padding: 1.5rem; background: var(--surface); border-radius: .6rem; }
+.section-header { display: flex; justify-content: space-between; align-items: center; }
+.section-header h3 { margin: 0; font-size: 1.8rem; }
+.section-header button { margin: 0; }
+.result-list { list-style: none; margin: 1rem 0 0; }
+
+/* Songs and results share a row layout */
+.song-list { list-style: none; margin: 0; }
+.song, .result {
+  display: flex;
+  align-items: flex-start;
+  gap: 1.2rem;
+  padding: 1rem 0;
+  border-bottom: .1rem solid var(--border);
+  margin: 0;
+}
+.song-body { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.song-body > a { font-weight: 400; overflow-wrap: anywhere; }
+.song .button-outline, .result button { margin: 0; flex-shrink: 0; }
+.thumb { width: 8rem; height: 6rem; object-fit: cover; border-radius: .4rem; flex-shrink: 0; }
+.thumb-empty { display: flex; align-items: center; justify-content: center; background: var(--surface); color: var(--muted); }
+
+.vote {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 5rem;
+  height: 6rem;
+  padding: 0;
+  margin: 0;
+  line-height: 1.2;
+  background: #fff;
+  color: var(--accent);
+  border: .1rem solid var(--accent);
+  flex-shrink: 0;
+}
+.vote.voted { background: var(--accent); color: #fff; }
+.vote-count { font-size: 1.3rem; }
+
+.score { border-bottom: .1rem dotted var(--muted); cursor: help; }
+
+.comments-toggle { align-self: flex-start; height: auto; line-height: 2; padding: 0; margin: .3rem 0 0; text-transform: none; letter-spacing: 0; font-weight: 400; }
+.comments { margin-top: .5rem; padding-left: 1rem; border-left: .3rem solid var(--active); }
+.comment { margin: 0 0 .5rem; font-size: 1.4rem; }
+.comment-form { display: flex; gap: .5rem; margin: .5rem 0 0; }
+.comment-form input { margin: 0; }
+.comment-form button { margin: 0; padding: 0 1.5rem; }
+
+.history { margin-top: 3rem; }
+.history summary { cursor: pointer; font-weight: 700; margin-bottom: 1rem; }
+.song.played { opacity: .75; }
+
+.empty { padding: 2rem 0; }
