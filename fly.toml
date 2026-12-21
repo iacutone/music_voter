@@ -1,4 +1,5 @@
 app = "music-voter"
+primary_region = "iad"
 
 kill_signal = "SIGTERM"
 kill_timeout = 5
@@ -9,7 +10,7 @@ processes = []
   DATA_DIR = "/data"
 
 # Persistent disk for the song list (DETS). Create it once with:
-#   fly volumes create music_voter_data --region dfw --size 1
+#   fly volumes create music_voter_data --region iad --size 1
 [mounts]
   source = "music_voter_data"
   destination = "/data"
