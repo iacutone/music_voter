@@ -11,8 +11,8 @@ defmodule MusicVoterWeb.MusicVoterLiveTest do
   setup :verify_on_exit!
 
   setup do
-    :sys.replace_state(SongList, fn _ -> Queue.new() end)
-    on_exit(fn -> :sys.replace_state(SongList, fn _ -> Queue.new() end) end)
+    :sys.replace_state(SongList, &%{&1 | queue: Queue.new()})
+    on_exit(fn -> :sys.replace_state(SongList, &%{&1 | queue: Queue.new()}) end)
     :ok
   end
 

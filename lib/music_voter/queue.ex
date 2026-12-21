@@ -44,7 +44,9 @@ defmodule MusicVoter.Queue do
   def add(%__MODULE__{} = q, attrs, user) do
     case find_by_vid(q, attrs.vid) do
       nil ->
-        song = Song.new(attrs, user)
+        # Ids come from the queue, not the VM, so they stay unique after a
+        # restart reloads saved songs.
+        song = %{Song.new(attrs, user) | id: next_id(q)}
         {:added, %{q | songs: q.songs ++ [song]}}
 
       %Song{id: id} = existing ->
@@ -105,6 +107,11 @@ defmodule MusicVoter.Queue do
     do: %{q | now_playing: last, history: rest}
 
   def previous(q), do: q
+
+  defp next_id(%__MODULE__{songs: []}), do: 1
+
+  defp next_id(%__MODULE__{songs: songs}),
+    do: songs |> Enum.map(& &1.id) |> Enum.max() |> Kernel.+(1)
 
   defp update_song(q, id, fun) do
     %{q | songs: Enum.map(q.songs, fn song -> if song.id == id, do: fun.(song), else: song end)}

@@ -1,3 +1,16 @@
 #!/bin/sh
+set -e
 cd -P -- "$(dirname -- "$0")"
+
+# Fly mounts volumes owned by root. When started as root, hand the data
+# directory to the unprivileged release user, then drop root before
+# starting the app.
+if [ "$(id -u)" = "0" ]; then
+  if [ -n "$DATA_DIR" ]; then
+    mkdir -p "$DATA_DIR"
+    chown -R nobody:nogroup "$DATA_DIR"
+  fi
+  HOME=/app PHX_SERVER=true exec setpriv --reuid=nobody --regid=nogroup --clear-groups ./music_voter start
+fi
+
 PHX_SERVER=true exec ./music_voter start

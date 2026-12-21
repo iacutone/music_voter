@@ -2,17 +2,27 @@ defmodule MusicVoter.SongList do
   @moduledoc """
   Holds the room's `MusicVoter.Queue` (songs, votes, comments and what is
   playing) and broadcasts the new queue to every listener after each change.
+
+  Every change is saved through `MusicVoter.SongStore` and the saved queue is
+  loaded again on start, so the room survives restarts and deploys.
+
+  Options for `start_link/1`:
+
+    * `:name` - registered name (default `MusicVoter.SongList`)
+    * `:path` - DETS file to save to (default: the `:song_store_path` app
+      config; `nil` keeps the queue in memory only)
   """
   use GenServer
 
-  alias MusicVoter.Queue
+  alias MusicVoter.{Queue, SongStore}
 
   @topic inspect(__MODULE__)
 
   # Client
 
   def start_link(opts \\ []) do
-    GenServer.start_link(__MODULE__, :ok, name: Keyword.get(opts, :name, __MODULE__))
+    {name, opts} = Keyword.pop(opts, :name, __MODULE__)
+    GenServer.start_link(__MODULE__, opts, name: name)
   end
 
   def subscribe, do: Phoenix.PubSub.subscribe(MusicVoter.PubSub, @topic)
@@ -40,26 +50,40 @@ defmodule MusicVoter.SongList do
   # Server
 
   @impl true
-  def init(:ok), do: {:ok, Queue.new()}
+  def init(opts) do
+    # Trap exits so terminate/2 runs on shutdown and the DETS file is closed cleanly.
+    Process.flag(:trap_exit, true)
+
+    path =
+      Keyword.get_lazy(opts, :path, fn -> Application.get_env(:music_voter, :song_store_path) end)
+
+    store = SongStore.open(path)
+
+    {:ok, %{queue: SongStore.load(store), store: store}}
+  end
 
   @impl true
-  def handle_call(:queue, _from, queue), do: {:reply, queue, queue}
+  def handle_call(:queue, _from, state), do: {:reply, state.queue, state}
 
-  def handle_call({:update, fun}, _from, queue) do
-    {:reply, :ok, changed(queue, fun.(queue))}
+  def handle_call({:update, fun}, _from, state) do
+    {:reply, :ok, changed(state, fun.(state.queue))}
   end
 
-  def handle_call({:add_song, attrs, user}, _from, queue) do
-    {result, new_queue} = Queue.add(queue, attrs, user)
+  def handle_call({:add_song, attrs, user}, _from, state) do
+    {result, new_queue} = Queue.add(state.queue, attrs, user)
     if result == :added, do: notify_slack(attrs, user)
-    {:reply, result, changed(queue, new_queue)}
+    {:reply, result, changed(state, new_queue)}
   end
 
-  defp changed(old, old), do: old
+  @impl true
+  def terminate(_reason, state), do: SongStore.close(state.store)
 
-  defp changed(_old, new) do
-    Phoenix.PubSub.broadcast(MusicVoter.PubSub, @topic, {__MODULE__, new})
-    new
+  defp changed(%{queue: queue} = state, queue), do: state
+
+  defp changed(state, new_queue) do
+    :ok = SongStore.save(state.store, new_queue)
+    Phoenix.PubSub.broadcast(MusicVoter.PubSub, @topic, {__MODULE__, new_queue})
+    %{state | queue: new_queue}
   end
 
   defp notify_slack(attrs, user) do
