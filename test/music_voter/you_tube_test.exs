@@ -13,30 +13,46 @@ defmodule MusicVoter.YouTubeTest do
     %{
       "id" => %{"kind" => "youtube#video", "videoId" => "LPTlvQ1Zet0"},
       "kind" => "youtube#searchResult",
-      "snippet" => %{"title" => "Ric Flair Drip (Official Music Video)"}
+      "snippet" => %{
+        "title" => "Ric Flair Drip (Official Music Video)",
+        "channelTitle" => "21SavageVEVO",
+        "thumbnails" => %{
+          "default" => %{"url" => "https://i.ytimg.com/vi/LPTlvQ1Zet0/default.jpg"}
+        }
+      }
     },
     %{
       "id" => %{"kind" => "youtube#video", "videoId" => "UkoUJZ-uR6Y"},
       "kind" => "youtube#searchResult",
-      "snippet" => %{"title" => "Beautiful To Me (Audio)"}
+      "snippet" => %{"title" => "Beautiful To Me &amp; You (Audio)"}
     }
   ]
 
-  describe "search/1" do
-    test "returns the items from a successful response" do
-      expect(HTTPClientMock, :get!, fn _url ->
-        %{status_code: 200, body: Jason.encode!(%{"items" => @items})}
-      end)
+  defp respond(status, body) do
+    expect(HTTPClientMock, :get!, fn _url -> %{status_code: status, body: body} end)
+  end
 
-      assert YouTube.search("ric flair") == @items
+  describe "search/1" do
+    test "returns normalized results from a successful response" do
+      respond(200, Jason.encode!(%{"items" => @items}))
+
+      assert {:ok, [first, second]} = YouTube.search("ric flair")
+
+      assert first == %{
+               vid: "LPTlvQ1Zet0",
+               title: "Ric Flair Drip (Official Music Video)",
+               channel: "21SavageVEVO",
+               thumbnail: "https://i.ytimg.com/vi/LPTlvQ1Zet0/default.jpg"
+             }
+
+      assert second.title == "Beautiful To Me & You (Audio)"
+      assert second.channel == nil
+      assert second.thumbnail == nil
     end
 
     test "returns an empty list when the API has no results" do
-      expect(HTTPClientMock, :get!, fn _url ->
-        %{status_code: 200, body: Jason.encode!(%{"items" => []})}
-      end)
-
-      assert YouTube.search("zzzzzzzz") == []
+      respond(200, Jason.encode!(%{"items" => []}))
+      assert YouTube.search("zzzzzzzz") == {:ok, []}
     end
 
     test "calls the YouTube v3 search endpoint with a URL-encoded query" do
@@ -70,33 +86,31 @@ defmodule MusicVoter.YouTubeTest do
       YouTube.search("anything")
     end
 
-    test "returns [] and logs an error when the API quota is reached (403)" do
-      expect(HTTPClientMock, :get!, fn _url ->
-        %{status_code: 403, body: Jason.encode!(%{"error" => %{"code" => 403}})}
-      end)
+    test "returns {:error, :quota} and logs when the API quota is reached (403)" do
+      respond(403, Jason.encode!(%{"error" => %{"code" => 403}}))
 
-      log =
-        capture_log(fn ->
-          assert YouTube.search("quota") == []
-        end)
+      log = capture_log(fn -> assert YouTube.search("quota") == {:error, :quota} end)
 
       assert log =~ "API quota reached"
     end
 
-    test "raises when the response body is not valid JSON" do
-      expect(HTTPClientMock, :get!, fn _url ->
-        %{status_code: 200, body: "<html>not json</html>"}
-      end)
+    test "returns {:error, :unavailable} for other error statuses" do
+      respond(500, "oops")
 
-      assert_raise Poison.ParseError, fn -> YouTube.search("bad body") end
+      capture_log(fn -> assert YouTube.search("boom") == {:error, :unavailable} end)
     end
 
-    test "propagates errors raised by the HTTP client" do
-      expect(HTTPClientMock, :get!, fn _url ->
-        raise HTTPoison.Error, reason: :timeout
-      end)
+    test "returns {:error, :unavailable} when the body is not valid JSON" do
+      respond(200, "<html>not json</html>")
 
-      assert_raise HTTPoison.Error, fn -> YouTube.search("timeout") end
+      capture_log(fn -> assert YouTube.search("bad body") == {:error, :unavailable} end)
+    end
+
+    test "returns {:error, :unavailable} when the HTTP client raises" do
+      expect(HTTPClientMock, :get!, fn _url -> raise HTTPoison.Error, reason: :timeout end)
+
+      log = capture_log(fn -> assert YouTube.search("timeout") == {:error, :unavailable} end)
+      assert log =~ "timeout"
     end
   end
 end

@@ -50,7 +50,8 @@ defmodule MusicVoter.MixProject do
       {:httpoison, "~> 2.2"},
       {:poison, "~> 6.0"},
       {:html_entities, "~> 0.4"},
-      {:mox, "~> 1.1", only: :test}
+      {:mox, "~> 1.1", only: :test},
+      {:lazy_html, ">= 0.1.0", only: :test}
     ]
   end
 

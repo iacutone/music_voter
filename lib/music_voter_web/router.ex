@@ -20,7 +20,7 @@ defmodule MusicVoterWeb.Router do
     get "/", PageController, :index
 
     resources "/sessions", SessionController,
-      only: [:new, :create], 
+      only: [:new, :create, :delete],
       singleton: true
   end
 end

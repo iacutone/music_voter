@@ -1,8 +1,16 @@
-<%= form_for @conn, Routes.session_path(@conn, :create), [as: :user], fn f -> %>
-  <%= text_input f, :name,
-                    placeholder: "Enter your name",
-                    required: true,
-                    autofocus: true %>
+<section class="signin">
+  <h1>Music Voter</h1>
+  <p class="muted">Pick songs together, vote them up, and listen as a room.</p>
 
-  <%= submit "Submit" %>
-<% end %>
+  <%= form_for @conn, Routes.session_path(@conn, :create), [as: :user], fn f -> %>
+    <%= label f, :name, "Your name" %>
+    <%= text_input f, :name,
+                      value: @name,
+                      placeholder: "e.g. Sam",
+                      required: true,
+                      maxlength: 40,
+                      autofocus: true %>
+
+    <%= submit if(@name, do: "Save name", else: "Join the room") %>
+  <% end %>
+</section>
