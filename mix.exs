@@ -47,7 +47,7 @@ defmodule MusicVoter.MixProject do
       {:gettext, "~> 1.0"},
       {:jason, "~> 1.4"},
       {:plug_cowboy, "~> 2.7"},
-      {:httpoison, "~> 2.2"},
+      {:httpoison, "~> 3.0"},
       {:poison, "~> 6.0"},
       {:html_entities, "~> 0.4"},
       {:mox, "~> 1.1", only: :test},
