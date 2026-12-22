@@ -50,6 +50,28 @@ defmodule MusicVoter.YouTubeTest do
       assert second.thumbnail == nil
     end
 
+    test "skips items that aren't playable videos instead of failing the search" do
+      items = [
+        %{"id" => %{"kind" => "youtube#channel", "channelId" => "UC123"}, "snippet" => %{}},
+        %{"id" => "not-a-map"},
+        %{"kind" => "youtube#searchResult"},
+        %{"id" => %{"kind" => "youtube#video", "videoId" => "abc123"}}
+        | @items
+      ]
+
+      respond(200, Jason.encode!(%{"items" => items}))
+
+      log =
+        capture_log(fn ->
+          assert {:ok, results} = YouTube.search("mixed")
+          assert Enum.map(results, & &1.vid) == ["abc123", "LPTlvQ1Zet0", "UkoUJZ-uR6Y"]
+          assert hd(results).title == "Untitled video"
+        end)
+
+      assert log =~ "Skipping YouTube search item"
+      assert log =~ "youtube#channel"
+    end
+
     test "returns an empty list when the API has no results" do
       respond(200, Jason.encode!(%{"items" => []}))
       assert YouTube.search("zzzzzzzz") == {:ok, []}
