@@ -5,6 +5,7 @@ on:
     branches: [master]
 
 permissions:
+  actions: write
   contents: write
   pull-requests: write
 
@@ -37,4 +38,12 @@ jobs:
         run: gh pr merge --squash "$PR_URL"
         env:
           PR_URL: ${{ github.event.pull_request.html_url }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # GitHub doesn't run push workflows for merges made with GITHUB_TOKEN, so
+      # Test and then Fly Image would never start on master. Start the image
+      # build and deploy directly. The merge above has finished by this point.
+      - name: Deploy the merged update
+        run: gh workflow run fly-image.yml --ref master --repo "$GITHUB_REPOSITORY" -f deploy=true
+        env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
