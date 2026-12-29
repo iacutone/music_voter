@@ -5,6 +5,7 @@ name: Fly Image
 #
 # Runs after Test passes on master, or by hand from the Actions tab. When run
 # by hand with "deploy" checked, it also deploys the image to the Fly app.
+# Dependabot Auto-merge starts it that way after merging an update.
 on:
   workflow_dispatch:
     inputs:
